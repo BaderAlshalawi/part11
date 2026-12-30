@@ -31,18 +31,103 @@ Create a GitHub repository for submission and push this directory to its `main`
 branch. If the repository is private, add `mluukkai` as a collaborator. Inspect
 its Actions tab to confirm both workflows succeed.
 
+## Fly.io deployment — exercises 11.10–11.12
+
+Deployed app: [Pokedex on Fly.io](https://part11-baderalshalawi.fly.dev).
+The manual deployment succeeded on December 30, 2026, using Fly CLI 0.5.44.
+Fly reported that the Machine started successfully and DNS was verified.
+Independent checks of the public endpoints are still pending.
+
+The app serves `/version` (`1`) and `/health` (`ok`) from Express in production.
+The Dockerfile builds with Node 24 and runs the production server as a non-root
+user. Fly listens on port 5001. The app finishes active requests on SIGTERM.
+
+### First manual deployment
+
+Install the [Fly CLI](https://docs.fly.io/flyctl/install) and sign in:
+
+```sh
+brew install flyctl
+fly auth login
+```
+
+From this repository's root, create the app using the supplied configuration:
+
+```sh
+fly launch --copy-config --no-deploy --ha=false --no-db --no-redis --no-object-storage
+```
+
+Keep the app name `part11-baderalshalawi` and region `fra`. Review the planned
+resources before confirming. If the name is unavailable, choose another name and
+update the health-check URL in `.github/workflows/pipeline.yml` and this README.
+No database, Redis instance or object store is needed.
+
+Validate the resulting configuration and deploy:
+
+```sh
+fly config validate
+fly deploy --remote-only --ha=false
+fly checks list
+```
+
+Keep `fly logs` open in another terminal during deployment. Verify the homepage,
+`/health` and `/version` at the actual URL. The Docker build creates `dist/` on
+the remote builder, so a local Docker daemon is not required for this command.
+
+### Automatic deployment
+
+Generate an app-scoped deploy token:
+
+```sh
+fly tokens create deploy --expiry 720h
+```
+
+Save the entire output token, including the `FlyV1 ` prefix if present, as
+`FLY_API_TOKEN` in this repository's
+[Actions secrets](https://github.com/BaderAlshalawi/part11/settings/secrets/actions).
+Do not commit the token. It expires after 30 days; replace the secret when needed.
+
+After the manual deployment and secret setup, commit and push the deployment
+files. The `deploy_fly` job waits for lint, build, Jest and Playwright to pass,
+then deploys. It fails explicitly if the token is missing or deployment fails.
+Deployments are serialized, and the public `/health` response is checked afterward.
+
+### Health-check exercise
+
+`fly.toml` uses `[[http_service.checks]]` for `/health` and the `canary` strategy.
+Fly starts a new canary and checks its health before rolling out the release.
+See the [configuration reference](https://docs.fly.io/reference/configuration).
+
+Once a healthy release is live:
+
+1. Record the current `/version` response.
+2. Temporarily change `/health` to `res.status(500).send('unhealthy')` and change
+   `/version` to a different marker such as `2-broken`.
+3. Commit and push. Confirm that the CI checks pass but Fly deployment fails.
+4. Check `fly logs` and `fly checks list`; verify that the public app still serves
+   the previous version, without the `2-broken` marker.
+5. Restore `/health` to `ok`, set `/version` to `2`, commit and push again.
+6. Confirm deployment succeeds and the public endpoints return `ok` and `2`.
+
+This failure-and-recovery exercise has not been performed yet. Leave the final
+application healthy before moving on to Render.
+
 ## Verification status
 
-The application has been imported and the incorrect Next link has been fixed.
-Jest assertions are unchanged; only trailing whitespace was removed from one
-test file. After dependencies were installed, the following checks passed:
+The original CI run on commit `a769db4` passed on GitHub, including both browser
+tests: [pipeline run](https://github.com/BaderAlshalawi/part11/actions/runs/52297848552).
 
-- `npm run eslint` (with a React version configuration warning).
+After adding the Fly deployment code, these local checks passed:
+
+- `npm run eslint` (with the existing React version configuration warning).
 - `npm run build`.
 - `npm test -- --runInBand --watchman=false`: 3 suites, 7 tests passed.
+- TOML and workflow YAML parsing, and `node --check app.js`.
 
-Watchman was disabled for local verification because the agent cannot access
-its state directory. The development server and Playwright's production server
-were blocked by the agent session's port restrictions (`listen EPERM`), so browser
-tests remain unverified. Run `npm run test:e2e` in a normal terminal to verify them.
-No GitHub repository or workflow run has been created.
+The Docker image built successfully and the initial manual Fly deployment
+succeeded, as confirmed by the provided deployment log. Automatic deployment,
+public endpoint responses and the deliberate health-check failure remain
+unverified. The agent terminal cannot resolve Fly.io or bind the local server
+ports, and browser access was unavailable during verification.
+
+Render setup will follow after the Fly deployment and health-check exercise.

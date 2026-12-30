@@ -1,0 +1,13 @@
+.git
+.github
+.DS_Store
+node_modules
+dist
+test
+e2e-tests
+playwright-report
+test-results
+blob-report
+.env
+.env.*
+*.log
