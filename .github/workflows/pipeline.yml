@@ -11,10 +11,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pipeline-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   simple_deployment_pipeline:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      skip_release: ${{ steps.release_policy.outputs.skip }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -33,11 +42,22 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
         run: npm run test:e2e
+      - name: Check release policy
+        id: release_policy
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const releasePolicy = require('./.github/scripts/release-policy.js')
+            await releasePolicy({ context, github, core })
 
   deploy_fly:
     name: Deploy to Fly.io
     needs: simple_deployment_pipeline
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          !contains(join(github.event.commits.*.message, ' '), '#skip') &&
+          needs.simple_deployment_pipeline.outputs.skip_release == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -65,3 +85,29 @@ jobs:
             --retry 5 --retry-delay 5 --retry-all-errors \
             https://part11-baderalshalawi.fly.dev/health)
           test "$response" = 'ok'
+
+  tag_release:
+    name: Tag release
+    needs: [simple_deployment_pipeline, deploy_fly]
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          !contains(join(github.event.commits.*.message, ' '), '#skip') &&
+          needs.simple_deployment_pipeline.outputs.skip_release == 'false' &&
+          needs.deploy_fly.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Bump version and push tag
+        uses: anothrNick/github-tag-action@4ed44965e0db8dab2b466a16da04aec3cc312fd8 # 1.75.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BUMP: patch
+          DEFAULT_BRANCH: main
+          RELEASE_BRANCHES: main
+          TAG_PREFIX: v
