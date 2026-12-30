@@ -141,3 +141,5 @@ The agent terminal cannot reach GitHub or Fly.io, and browser access was
 unavailable during verification.
 
 Render setup will follow after the Fly deployment and health-check exercise.
+
+Documentation changes can use #skip to avoid a release.
