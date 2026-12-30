@@ -1,0 +1,20 @@
+--- a/.github/workflows/pipeline.yml
++++ b/.github/workflows/pipeline.yml
+@@ -4,6 +4,9 @@
+   push:
+     branches:
+       - main
++  pull_request:
++    branches: [main]
++    types: [opened, synchronize, reopened]
+ 
+ permissions:
+   contents: read
+@@ -34,6 +37,7 @@
+   deploy_fly:
+     name: Deploy to Fly.io
+     needs: simple_deployment_pipeline
++    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     concurrency:

@@ -26,10 +26,19 @@ Both workflows run on pushes to `main`:
   Checkout is intentionally omitted to demonstrate the empty runner workspace.
 - `.github/workflows/pipeline.yml`: check out the application, configure Node 24,
   install dependencies, lint, build, run Jest and run Playwright with Chromium.
+  It also checks PRs opened, updated or reopened against `main`. Deployment and
+  patch-version tags run only on successful pushes to `main` without `#skip`.
 
 Create a GitHub repository for submission and push this directory to its `main`
 branch. If the repository is private, add `mluukkai` as a collaborator. Inspect
 its Actions tab to confirm both workflows succeed.
+
+## Keeping green — exercises 11.13–11.17
+
+See [the setup and verification guide](docs/keeping-green.md) for the initial
+main-branch trigger update, PR workflow, version tags, `#skip` verification and
+activation of the supplied branch-protection ruleset. The ruleset file must be
+applied in GitHub; committing it alone does not enable protection.
 
 ## Fly.io deployment — exercises 11.10–11.12
 
@@ -125,9 +134,10 @@ After adding the Fly deployment code, these local checks passed:
 - TOML and workflow YAML parsing, and `node --check app.js`.
 
 The Docker image built successfully and the initial manual Fly deployment
-succeeded, as confirmed by the provided deployment log. Automatic deployment,
-public endpoint responses and the deliberate health-check failure remain
-unverified. The agent terminal cannot resolve Fly.io or bind the local server
-ports, and browser access was unavailable during verification.
+succeeded, as confirmed by the provided deployment log. The repository owner
+reported that the automatic Fly deployment was green. Public endpoint responses
+and the deliberate health-check failure/recovery remain independently unverified.
+The agent terminal cannot reach GitHub or Fly.io, and browser access was
+unavailable during verification.
 
 Render setup will follow after the Fly deployment and health-check exercise.
